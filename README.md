@@ -10,7 +10,7 @@
 
 <br />
 
-<img src="./assets/wall-poster.png" alt="Aura3D Telemetry Banner" width="900" />
+<img src="./assets/wall-poster.png" alt="5Anchor/Model_View.png" width="900" />
 
 </div>
 
