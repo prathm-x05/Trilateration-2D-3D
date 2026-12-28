@@ -1,0 +1,928 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Aura3D — 5-Anchor 3D Indoor Positioning Dashboard</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" />
+  <!-- Three.js & OrbitControls via CDN -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #060b19;
+      color: #f8fafc;
+      overflow-x: hidden;
+    }
+    h1, h2, h3, .font-display {
+      font-family: 'Space Grotesk', sans-serif;
+    }
+    .font-mono-code {
+      font-family: 'JetBrains Mono', monospace;
+    }
+    /* Custom subtle cyberpunk glow */
+    .cyber-panel {
+      background: rgba(13, 21, 42, 0.85);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(56, 189, 248, 0.2);
+      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.45);
+    }
+    .cyber-glow-cyan {
+      box-shadow: 0 0 18px rgba(6, 182, 212, 0.28);
+    }
+    .cyber-glow-purple {
+      box-shadow: 0 0 18px rgba(168, 85, 247, 0.28);
+    }
+    /* Floating 3D HTML Labels */
+    .anchor-label {
+      position: absolute;
+      transform: translate(-50%, -130%);
+      pointer-events: none;
+      padding: 3px 8px;
+      border-radius: 6px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      font-weight: 700;
+      white-space: nowrap;
+      transition: opacity 0.2s ease, transform 0.1s linear;
+      z-index: 10;
+    }
+    /* Custom scrollbar for serial monitor */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #090f20;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #1e293b;
+      border-radius: 3px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #38bdf8;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Top Navigation & Connection Header -->
+  <header class="cyber-panel border-b border-cyan-500/20 px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3 z-20">
+    <div class="flex items-center gap-3">
+      <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-cyan-500 to-purple-600 flex items-center justify-center shadow-lg shadow-cyan-500/20">
+        <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5" />
+        </svg>
+      </div>
+      <div>
+        <div class="flex items-center gap-2">
+          <h1 class="text-xl sm:text-2xl font-bold tracking-tight bg-gradient-to-r from-cyan-300 via-sky-400 to-purple-400 bg-clip-text text-transparent">
+            Aura3D
+          </h1>
+          <span class="text-[11px] font-mono-code px-2 py-0.5 rounded-full bg-cyan-500/10 text-cyan-300 border border-cyan-500/30">
+            5-ANCHOR ARRAY
+          </span>
+        </div>
+        <p class="text-xs text-slate-400">60×60×30 cm ESP-NOW Real-Time Spatial Telemetry</p>
+      </div>
+    </div>
+
+    <!-- Controls: Status, Demo Toggle, USB Serial Connect -->
+    <div class="flex flex-wrap items-center gap-2 sm:gap-3">
+      <!-- Status Badge -->
+      <div id="statusBadge" class="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-900/90 border border-slate-700 text-xs font-medium text-slate-300">
+        <span id="statusDot" class="w-2.5 h-2.5 rounded-full bg-slate-500"></span>
+        <span id="statusText">Disconnected</span>
+      </div>
+
+      <!-- Demo / Simulation Toggle -->
+      <button id="demoBtn" class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-purple-600/20 hover:bg-purple-600/35 text-purple-300 border border-purple-500/40 transition flex items-center gap-2 cursor-pointer">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" />
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+        </svg>
+        <span id="demoBtnText">Demo Mode</span>
+      </button>
+
+      <!-- Connect ESP32 USB Serial Button -->
+      <button id="connectBtn" class="px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-slate-950 shadow-lg shadow-cyan-500/25 transition flex items-center gap-2 cursor-pointer">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z" />
+        </svg>
+        <span id="connectBtnText">Connect ESP32 (USB Serial)</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Workspace Grid -->
+  <main class="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-4 p-4">
+
+    <!-- Left/Center: Interactive 3D Arena Viewport (8 cols on lg) -->
+    <section class="lg:col-span-8 flex flex-col gap-3">
+      <div class="cyber-panel rounded-2xl relative flex-1 min-h-[420px] sm:min-h-[520px] overflow-hidden flex flex-col">
+        <!-- Viewport Top Overlay Bar -->
+        <div class="absolute top-3 left-3 right-3 flex flex-wrap items-center justify-between gap-2 z-10 pointer-events-none">
+          <div class="bg-slate-950/80 backdrop-blur-md border border-slate-800 px-3 py-1.5 rounded-xl text-xs text-slate-300 flex items-center gap-3 pointer-events-auto">
+            <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-cyan-400 inline-block"></span> Floor Anchors (A1,A2,A3,A5)</span>
+            <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-purple-400 inline-block"></span> Z-Tower (A4)</span>
+            <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-amber-400 inline-block"></span> Receiver</span>
+          </div>
+
+          <!-- Camera View Presets -->
+          <div class="flex items-center gap-1.5 bg-slate-950/80 backdrop-blur-md border border-slate-800 p-1 rounded-xl pointer-events-auto">
+            <button onclick="setCameraPreset('iso')" class="px-2.5 py-1 rounded-lg text-xs font-medium bg-cyan-500/20 text-cyan-300 hover:bg-cyan-500/30 transition cursor-pointer">
+              3D Isometric
+            </button>
+            <button onclick="setCameraPreset('top')" class="px-2.5 py-1 rounded-lg text-xs font-medium text-slate-300 hover:bg-slate-800 transition cursor-pointer">
+              Top-Down (XY)
+            </button>
+            <button onclick="setCameraPreset('side')" class="px-2.5 py-1 rounded-lg text-xs font-medium text-slate-300 hover:bg-slate-800 transition cursor-pointer">
+              Side Elevation (Z)
+            </button>
+          </div>
+        </div>
+
+        <!-- 3D Canvas Container -->
+        <div id="canvasContainer" class="w-full h-full flex-1 relative cursor-grab active:cursor-grabbing">
+          <!-- Floating 3D HTML Labels injected dynamically -->
+          <div id="label-A1" class="anchor-label bg-slate-950/90 text-cyan-300 border border-cyan-500/50">A1 (0,0,0)</div>
+          <div id="label-A2" class="anchor-label bg-slate-950/90 text-cyan-300 border border-cyan-500/50">A2 (60,0,0)</div>
+          <div id="label-A3" class="anchor-label bg-slate-950/90 text-cyan-300 border border-cyan-500/50">A3 (0,60,0)</div>
+          <div id="label-A4" class="anchor-label bg-slate-950/90 text-purple-300 border border-purple-500/60">A4 Tower (30,30,30)</div>
+          <div id="label-A5" class="anchor-label bg-slate-950/90 text-cyan-300 border border-cyan-500/50">A5 (60,60,0)</div>
+          <div id="label-Target" class="anchor-label bg-amber-500/95 text-slate-950 border border-amber-300 shadow-lg">RX Target</div>
+        </div>
+
+        <!-- Bottom Hint Overlay -->
+        <div class="absolute bottom-3 left-3 text-[11px] text-slate-400 bg-slate-950/75 px-3 py-1 rounded-lg border border-slate-800/80 pointer-events-none">
+          Drag to orbit • Scroll to zoom • Right-drag to pan
+        </div>
+      </div>
+
+      <!-- Collapsible Serial Monitor Console -->
+      <div class="cyber-panel rounded-2xl overflow-hidden">
+        <div class="px-4 py-2.5 bg-slate-900/80 border-b border-slate-800 flex items-center justify-between">
+          <div class="flex items-center gap-2">
+            <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+            <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-300">Live Serial Telemetry Console (9600 Baud)</h3>
+          </div>
+          <div class="flex items-center gap-2">
+            <button id="clearLogBtn" class="text-xs text-slate-400 hover:text-white px-2 py-0.5 rounded bg-slate-800 transition cursor-pointer">Clear</button>
+            <button id="toggleConsoleBtn" class="text-xs text-cyan-400 hover:text-cyan-300 px-2 py-0.5 rounded bg-cyan-500/10 border border-cyan-500/30 transition cursor-pointer">Collapse</button>
+          </div>
+        </div>
+        <div id="serialLogBody" class="p-3 h-32 overflow-y-auto font-mono-code text-xs text-emerald-300/90 space-y-1 bg-[#050914]">
+          <div class="text-slate-500">// Waiting for ESP32 USB Serial stream or Demo Mode...</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Right Column: Coordinates & 5-Anchor Telemetry Cards (4 cols on lg) -->
+    <aside class="lg:col-span-4 flex flex-col gap-4">
+
+      <!-- Real-Time 3D Position Digital Readout -->
+      <div class="cyber-panel rounded-2xl p-4 sm:p-5 cyber-glow-cyan">
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="text-sm font-bold uppercase tracking-wider text-cyan-300 flex items-center gap-2">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
+            </svg>
+            Receiver 3D Coordinates
+          </h2>
+          <span id="activeCountBadge" class="text-xs font-mono-code px-2 py-0.5 rounded-md bg-slate-800 text-slate-300">
+            0 / 5 Anchors Active
+          </span>
+        </div>
+
+        <div class="grid grid-cols-3 gap-2.5">
+          <!-- X Readout -->
+          <div class="bg-slate-950/90 border border-cyan-500/25 rounded-xl p-3 text-center">
+            <div class="text-[11px] font-semibold text-slate-400 uppercase">X-Axis (Width)</div>
+            <div class="text-2xl sm:text-3xl font-bold font-mono-code text-cyan-300 mt-1" id="posX">30.0</div>
+            <div class="text-[11px] text-slate-500 mt-0.5">cm (0–60)</div>
+          </div>
+
+          <!-- Y Readout -->
+          <div class="bg-slate-950/90 border border-cyan-500/25 rounded-xl p-3 text-center">
+            <div class="text-[11px] font-semibold text-slate-400 uppercase">Y-Axis (Depth)</div>
+            <div class="text-2xl sm:text-3xl font-bold font-mono-code text-sky-300 mt-1" id="posY">30.0</div>
+            <div class="text-[11px] text-slate-500 mt-0.5">cm (0–60)</div>
+          </div>
+
+          <!-- Z Readout -->
+          <div class="bg-slate-950/90 border border-purple-500/35 rounded-xl p-3 text-center">
+            <div class="text-[11px] font-semibold text-purple-300 uppercase">Z-Axis (Height)</div>
+            <div class="text-2xl sm:text-3xl font-bold font-mono-code text-purple-300 mt-1" id="posZ">15.0</div>
+            <div class="text-[11px] text-slate-500 mt-0.5">cm (0–30)</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 5-Anchor Node Telemetry Cards -->
+      <div class="cyber-panel rounded-2xl p-4 sm:p-5 flex-1 flex flex-col">
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="text-sm font-bold uppercase tracking-wider text-slate-200">Anchor Node Telemetry</h2>
+          <span class="text-[11px] text-slate-400">Path Loss: A=-50, n=2.5</span>
+        </div>
+
+        <div id="anchorCardsContainer" class="space-y-2.5 flex-1">
+          <!-- Cards generated dynamically by JS -->
+        </div>
+      </div>
+
+    </aside>
+  </main>
+
+  <!-- Custom Toast Notification Box (Replaces alert()) -->
+  <div id="toastBox" class="fixed bottom-5 right-5 z-50 hidden max-w-sm bg-slate-900 border border-rose-500/50 text-slate-100 px-4 py-3 rounded-xl shadow-2xl text-xs sm:text-sm">
+    <div class="flex items-start gap-2.5">
+      <span class="text-rose-400 font-bold">!</span>
+      <p id="toastMessage" class="flex-1"></p>
+      <button onclick="hideToast()" class="text-slate-400 hover:text-white font-bold cursor-pointer">✕</button>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * ============================================================================
+     * 1. SYSTEM CONFIGURATION & STATE
+     * ============================================================================
+     */
+    const ARENA = { width: 60, depth: 60, height: 30 };
+    const PATH_LOSS = { A: -50.0, n: 2.5 };
+
+    // Anchor definitions matching ESP32 coordinates (in cm)
+    const ANCHOR_CONFIG = [
+      { id: 1, name: 'Anchor 1', pos: { x: 0,  y: 0,  z: 0  }, role: 'Front-Left Floor',  color: '#22d3ee', isTower: false },
+      { id: 2, name: 'Anchor 2', pos: { x: 60, y: 0,  z: 0  }, role: 'Front-Right Floor', color: '#22d3ee', isTower: false },
+      { id: 3, name: 'Anchor 3', pos: { x: 0,  y: 60, z: 0  }, role: 'Back-Left Floor',   color: '#22d3ee', isTower: false },
+      { id: 4, name: 'Anchor 4', pos: { x: 30, y: 30, z: 30 }, role: 'Center Z-Tower',    color: '#c084fc', isTower: true  },
+      { id: 5, name: 'Anchor 5', pos: { x: 60, y: 60, z: 0  }, role: 'Back-Right Floor',  color: '#22d3ee', isTower: false }
+    ];
+
+    const state = {
+      target: { x: 30.0, y: 30.0, z: 15.0 },
+      anchors: ANCHOR_CONFIG.map(a => ({
+        ...a,
+        rssi: 0,
+        distance: 0,
+        online: false
+      })),
+      serialConnected: false,
+      demoMode: false,
+      port: null,
+      reader: null
+    };
+
+    // Helper: Custom non-blocking notification message
+    function showToast(msg) {
+      const box = document.getElementById('toastBox');
+      document.getElementById('toastMessage').textContent = msg;
+      box.classList.remove('hidden');
+      setTimeout(hideToast, 6000);
+    }
+    function hideToast() {
+      document.getElementById('toastBox').classList.add('hidden');
+    }
+
+    /**
+     * ============================================================================
+     * 2. INITIALIZE ANCHOR TELEMETRY UI CARDS
+     * ============================================================================
+     */
+    function renderAnchorCards() {
+      const container = document.getElementById('anchorCardsContainer');
+      container.innerHTML = state.anchors.map(a => `
+        <div id="card-A${a.id}" class="p-3 rounded-xl bg-slate-950/85 border border-slate-800 transition-all duration-200">
+          <div class="flex items-center justify-between mb-1.5">
+            <div class="flex items-center gap-2">
+              <span class="w-2.5 h-2.5 rounded-full ${a.isTower ? 'bg-purple-400' : 'bg-cyan-400'}"></span>
+              <span class="font-bold text-sm text-slate-100">A${a.id}</span>
+              <span class="text-xs text-slate-400">${a.role}</span>
+            </div>
+            <span id="badge-A${a.id}" class="text-[10px] font-mono-code font-bold px-2 py-0.5 rounded-full bg-slate-800 text-slate-400 border border-slate-700">
+              OFFLINE
+            </span>
+          </div>
+          <div class="grid grid-cols-3 gap-2 text-xs font-mono-code mt-2 pt-2 border-t border-slate-800/80">
+            <div>
+              <span class="text-slate-500 block text-[10px]">COORDS</span>
+              <span class="text-slate-300">(${a.pos.x},${a.pos.y},${a.pos.z})</span>
+            </div>
+            <div>
+              <span class="text-slate-500 block text-[10px]">RSSI</span>
+              <span id="rssi-A${a.id}" class="text-slate-400 font-semibold">-- dBm</span>
+            </div>
+            <div class="text-right">
+              <span class="text-slate-500 block text-[10px]">EST. DIST</span>
+              <span id="dist-A${a.id}" class="text-slate-400 font-semibold">-- cm</span>
+            </div>
+          </div>
+        </div>
+      `).join('');
+    }
+    renderAnchorCards();
+
+    /**
+     * ============================================================================
+     * 3. THREE.JS 3D SCENE SETUP
+     * Note on Coordinate Mapping:
+     * User Arena: X [0..60] (Left-Right), Y [0..60] (Front-Back), Z [0..30] (Height)
+     * Three.js World: X_3d = X - 30, Y_3d = Z (Up), Z_3d = Y - 30 (Front-Back)
+     * ============================================================================
+     */
+    let scene, camera, renderer, controls;
+    let targetMesh, targetGlowMesh, dropLine, dropRing;
+    const anchorMeshes = {};
+    const signalBeams = {};
+
+    function arenaToWorld(x, y, z) {
+      return new THREE.Vector3(x - 30, z, y - 30);
+    }
+
+    function initThreeJS() {
+      const container = document.getElementById('canvasContainer');
+      const width = container.clientWidth;
+      const height = container.clientHeight;
+
+      scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x060b19);
+      scene.fog = new THREE.FogExp2(0x060b19, 0.0045);
+
+      camera = new THREE.PerspectiveCamera(45, width / height, 0.1, 1000);
+      camera.position.set(68, 56, 78);
+
+      renderer = new THREE.WebGLRenderer({ antialias: true });
+      renderer.setSize(width, height);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      container.appendChild(renderer.domElement);
+
+      controls = new THREE.OrbitControls(camera, renderer.domElement);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.07;
+      controls.target.set(0, 12, 0);
+      controls.minDistance = 30;
+      controls.maxDistance = 220;
+
+      // Ambient & Point Lights
+      const ambientLight = new THREE.AmbientLight(0x94a3b8, 0.9);
+      scene.add(ambientLight);
+
+      const cyanLight = new THREE.PointLight(0x22d3ee, 1.4, 150);
+      cyanLight.position.set(-30, 45, -30);
+      scene.add(cyanLight);
+
+      const purpleLight = new THREE.PointLight(0xa855f7, 1.4, 150);
+      purpleLight.position.set(30, 50, 30);
+      scene.add(purpleLight);
+
+      // 1. Glowing Cyan Grid Floor (60x60 cm, 6 divisions = 10x10 cm squares)
+      const floorGeo = new THREE.PlaneGeometry(60, 60);
+      const floorMat = new THREE.MeshBasicMaterial({
+        color: 0x0b162c,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.85
+      });
+      const floorMesh = new THREE.Mesh(floorGeo, floorMat);
+      floorMesh.rotation.x = -Math.PI / 2;
+      floorMesh.position.set(0, -0.05, 0);
+      scene.add(floorMesh);
+
+      const gridHelper = new THREE.GridHelper(60, 6, 0x22d3ee, 0x164e63);
+      gridHelper.position.set(0, 0, 0);
+      scene.add(gridHelper);
+
+      // 2. 60x60x30 cm Wireframe Bounding Box
+      const boxGeo = new THREE.BoxGeometry(60, 30, 60);
+      const edgesGeo = new THREE.EdgesGeometry(boxGeo);
+      const boxLines = new THREE.LineSegments(
+        edgesGeo,
+        new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.35 })
+      );
+      boxLines.position.set(0, 15, 0);
+      scene.add(boxLines);
+
+      // 3. Axis Indicator Lines from Origin A1 (0,0,0)
+      const origin = arenaToWorld(0, 0, 0);
+      // X-Axis (Red/Cyan highlight)
+      createAxisLine(origin, arenaToWorld(64, 0, 0), 0x38bdf8);
+      // Y-Axis
+      createAxisLine(origin, arenaToWorld(0, 64, 0), 0x34d399);
+      // Z-Axis
+      createAxisLine(origin, arenaToWorld(0, 0, 34), 0xc084fc);
+
+      // 4. Elevated Center Tower Pillar for A4 (30,30,0) -> (30,30,30)
+      const pillarGeo = new THREE.CylinderGeometry(1.1, 1.5, 30, 16);
+      const pillarMat = new THREE.MeshPhongMaterial({
+        color: 0x9333ea,
+        emissive: 0x4c1d95,
+        transparent: true,
+        opacity: 0.45
+      });
+      const pillarMesh = new THREE.Mesh(pillarGeo, pillarMat);
+      pillarMesh.position.set(0, 15, 0);
+      scene.add(pillarMesh);
+
+      // 5. Create 5 Anchor Nodes & Signal Beams
+      state.anchors.forEach(anchor => {
+        const worldPos = arenaToWorld(anchor.pos.x, anchor.pos.y, anchor.pos.z);
+        const geo = anchor.isTower
+          ? new THREE.OctahedronGeometry(2.0, 0)
+          : new THREE.SphereGeometry(1.6, 20, 20);
+        const mat = new THREE.MeshStandardMaterial({
+          color: anchor.isTower ? 0xc084fc : 0x22d3ee,
+          emissive: anchor.isTower ? 0x9333ea : 0x0891b2,
+          emissiveIntensity: 0.8,
+          roughness: 0.2
+        });
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.position.copy(worldPos);
+        scene.add(mesh);
+        anchorMeshes[anchor.id] = mesh;
+
+        // Signal beam connecting Anchor to Receiver Target
+        const beamGeo = new THREE.BufferGeometry().setFromPoints([
+          worldPos,
+          arenaToWorld(state.target.x, state.target.y, state.target.z)
+        ]);
+        const beamMat = new THREE.LineBasicMaterial({
+          color: anchor.isTower ? 0xc084fc : 0x22d3ee,
+          transparent: true,
+          opacity: 0.15
+        });
+        const beam = new THREE.Line(beamGeo, beamMat);
+        scene.add(beam);
+        signalBeams[anchor.id] = beam;
+      });
+
+      // 6. Tracked Receiver Target Sphere + Outer Pulse + Vertical Floor Drop Line
+      const targetPos = arenaToWorld(state.target.x, state.target.y, state.target.z);
+
+      const tGeo = new THREE.SphereGeometry(1.8, 24, 24);
+      const tMat = new THREE.MeshStandardMaterial({
+        color: 0xfbbf24,
+        emissive: 0xf59e0b,
+        emissiveIntensity: 0.9
+      });
+      targetMesh = new THREE.Mesh(tGeo, tMat);
+      targetMesh.position.copy(targetPos);
+      scene.add(targetMesh);
+
+      const glowGeo = new THREE.SphereGeometry(3.2, 24, 24);
+      const glowMat = new THREE.MeshBasicMaterial({
+        color: 0xfbbf24,
+        transparent: true,
+        opacity: 0.22
+      });
+      targetGlowMesh = new THREE.Mesh(glowGeo, glowMat);
+      targetMesh.add(targetGlowMesh);
+
+      // Vertical Drop-line to Floor (Z = 0)
+      const dropGeo = new THREE.BufferGeometry().setFromPoints([
+        targetPos,
+        new THREE.Vector3(targetPos.x, 0, targetPos.z)
+      ]);
+      const dropMat = new THREE.LineDashedMaterial({
+        color: 0xfbbf24,
+        dashSize: 1.5,
+        gapSize: 1.0,
+        transparent: true,
+        opacity: 0.75
+      });
+      dropLine = new THREE.Line(dropGeo, dropMat);
+      dropLine.computeLineDistances();
+      scene.add(dropLine);
+
+      // Floor Projection Ring
+      const ringGeo = new THREE.RingGeometry(1.4, 2.1, 32);
+      const ringMat = new THREE.MeshBasicMaterial({
+        color: 0xfbbf24,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.65
+      });
+      dropRing = new THREE.Mesh(ringGeo, ringMat);
+      dropRing.rotation.x = -Math.PI / 2;
+      dropRing.position.set(targetPos.x, 0.05, targetPos.z);
+      scene.add(dropRing);
+
+      window.addEventListener('resize', onWindowResize);
+    }
+
+    function createAxisLine(start, end, hexColor) {
+      const geo = new THREE.BufferGeometry().setFromPoints([start, end]);
+      const mat = new THREE.LineBasicMaterial({ color: hexColor, linewidth: 2 });
+      scene.add(new THREE.Line(geo, mat));
+    }
+
+    function onWindowResize() {
+      const container = document.getElementById('canvasContainer');
+      if (!container || !renderer || !camera) return;
+      camera.aspect = container.clientWidth / container.clientHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(container.clientWidth, container.clientHeight);
+    }
+
+    // Camera Presets
+    function setCameraPreset(preset) {
+      if (!camera || !controls) return;
+      if (preset === 'iso') {
+        camera.position.set(68, 56, 78);
+        controls.target.set(0, 12, 0);
+      } else if (preset === 'top') {
+        camera.position.set(0, 105, 0.1);
+        controls.target.set(0, 0, 0);
+      } else if (preset === 'side') {
+        camera.position.set(0, 18, 98);
+        controls.target.set(0, 15, 0);
+      }
+      controls.update();
+    }
+
+    // Project 3D world coordinate to 2D screen space for floating HTML labels
+    function updateFloatingLabels() {
+      const container = document.getElementById('canvasContainer');
+      const w = container.clientWidth;
+      const h = container.clientHeight;
+
+      state.anchors.forEach(anchor => {
+        const el = document.getElementById(`label-A${anchor.id}`);
+        if (!el) return;
+        const pos = anchorMeshes[anchor.id].position.clone();
+        pos.project(camera);
+
+        if (pos.z > 1) {
+          el.style.opacity = '0';
+          return;
+        }
+        const x = (pos.x * 0.5 + 0.5) * w;
+        const y = (-(pos.y * 0.5) + 0.5) * h;
+        el.style.left = `${x}px`;
+        el.style.top = `${y}px`;
+        el.style.opacity = anchor.online ? '1' : '0.4';
+      });
+
+      // Target Label
+      const tEl = document.getElementById('label-Target');
+      if (tEl && targetMesh) {
+        const tPos = targetMesh.position.clone();
+        tPos.project(camera);
+        if (tPos.z <= 1) {
+          tEl.style.left = `${(tPos.x * 0.5 + 0.5) * w}px`;
+          tEl.style.top = `${(-(tPos.y * 0.5) + 0.5) * h - 10}px`;
+          tEl.textContent = `RX (${state.target.x.toFixed(1)}, ${state.target.y.toFixed(1)}, ${state.target.z.toFixed(1)})`;
+          tEl.style.opacity = '1';
+        } else {
+          tEl.style.opacity = '0';
+        }
+      }
+    }
+
+    /**
+     * ============================================================================
+     * 4. UPDATE DASHBOARD & 3D VISUALS FROM TELEMETRY
+     * ============================================================================
+     */
+    function rssiToDistanceCm(rssi) {
+      if (rssi === 0 || rssi <= -100) return 0;
+      const distCm = Math.pow(10.0, (PATH_LOSS.A - rssi) / (10.0 * PATH_LOSS.n)) * 100.0;
+      return Math.min(Math.max(distCm, 5.0), 85.0);
+    }
+
+    function updateDashboard() {
+      // Update Digital Coordinate Readouts
+      document.getElementById('posX').textContent = state.target.x.toFixed(1);
+      document.getElementById('posY').textContent = state.target.y.toFixed(1);
+      document.getElementById('posZ').textContent = state.target.z.toFixed(1);
+
+      // Update Target 3D Position
+      const worldTarget = arenaToWorld(state.target.x, state.target.y, state.target.z);
+      if (targetMesh) {
+        targetMesh.position.copy(worldTarget);
+      }
+      if (dropLine) {
+        const positions = dropLine.geometry.attributes.position.array;
+        positions[0] = worldTarget.x;
+        positions[1] = worldTarget.y;
+        positions[2] = worldTarget.z;
+        positions[3] = worldTarget.x;
+        positions[4] = 0;
+        positions[5] = worldTarget.z;
+        dropLine.geometry.attributes.position.needsUpdate = true;
+        dropLine.computeLineDistances();
+      }
+      if (dropRing) {
+        dropRing.position.set(worldTarget.x, 0.05, worldTarget.z);
+      }
+
+      // Update each of the 5 Anchors
+      let activeCount = 0;
+      state.anchors.forEach(anchor => {
+        const isOnline = anchor.rssi !== 0 && anchor.rssi > -99;
+        anchor.online = isOnline;
+        anchor.distance = isOnline ? rssiToDistanceCm(anchor.rssi) : 0;
+        if (isOnline) activeCount++;
+
+        // Update UI Card
+        const card = document.getElementById(`card-A${anchor.id}`);
+        const badge = document.getElementById(`badge-A${anchor.id}`);
+        const rssiEl = document.getElementById(`rssi-A${anchor.id}`);
+        const distEl = document.getElementById(`dist-A${anchor.id}`);
+
+        if (isOnline) {
+          card.classList.remove('opacity-55', 'border-slate-800');
+          card.classList.add(anchor.isTower ? 'border-purple-500/40' : 'border-cyan-500/35');
+          badge.textContent = 'ONLINE';
+          badge.className = 'text-[10px] font-mono-code font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/40';
+          rssiEl.textContent = `${anchor.rssi} dBm`;
+          rssiEl.className = 'text-slate-100 font-semibold';
+          distEl.textContent = `${anchor.distance.toFixed(1)} cm`;
+          distEl.className = anchor.isTower ? 'text-purple-300 font-semibold' : 'text-cyan-300 font-semibold';
+        } else {
+          card.classList.add('opacity-55', 'border-slate-800');
+          card.classList.remove('border-purple-500/40', 'border-cyan-500/35');
+          badge.textContent = 'OFFLINE';
+          badge.className = 'text-[10px] font-mono-code font-bold px-2 py-0.5 rounded-full bg-slate-800 text-slate-400 border border-slate-700';
+          rssiEl.textContent = '-- dBm';
+          rssiEl.className = 'text-slate-500 font-semibold';
+          distEl.textContent = '-- cm';
+          distEl.className = 'text-slate-500 font-semibold';
+        }
+
+        // Update 3D Anchor Node & Signal Beam
+        const mesh = anchorMeshes[anchor.id];
+        const beam = signalBeams[anchor.id];
+        if (mesh && beam) {
+          mesh.material.emissiveIntensity = isOnline ? 0.95 : 0.1;
+          mesh.material.opacity = isOnline ? 1.0 : 0.35;
+          mesh.material.transparent = !isOnline;
+
+          const beamPos = beam.geometry.attributes.position.array;
+          beamPos[3] = worldTarget.x;
+          beamPos[4] = worldTarget.y;
+          beamPos[5] = worldTarget.z;
+          beam.geometry.attributes.position.needsUpdate = true;
+          beam.material.opacity = isOnline ? 0.55 : 0.04;
+        }
+      });
+
+      document.getElementById('activeCountBadge').textContent = `${activeCount} / 5 Anchors Active`;
+    }
+
+    /**
+     * ============================================================================
+     * 5. SERIAL LINE PARSER & LOGGING
+     * Expected format:
+     * RSSI [A1:-65 | A2:-70 | A3:-55 | A4:-60 | A5:-72]  -->  Position -> X: 30.0 cm | Y: 30.0 cm | Z: 15.0 cm
+     * ============================================================================
+     */
+    const serialLogBody = document.getElementById('serialLogBody');
+    let logLineCount = 0;
+
+    function appendSerialLog(line, isSystem = false) {
+      const div = document.createElement('div');
+      div.textContent = line;
+      if (isSystem) div.className = 'text-cyan-400';
+      serialLogBody.appendChild(div);
+      logLineCount++;
+      if (logLineCount > 60) {
+        serialLogBody.removeChild(serialLogBody.firstChild);
+        logLineCount--;
+      }
+      serialLogBody.scrollTop = serialLogBody.scrollHeight;
+    }
+
+    function parseSerialLine(line) {
+      const trimmed = line.trim();
+      if (!trimmed) return;
+      appendSerialLog(trimmed);
+
+      // Extract Anchor RSSI values (supports A1 through A5)
+      const rssiRegex = /A([1-5]):\s*(-?\d+)/g;
+      let match;
+      let foundRssi = false;
+      while ((match = rssiRegex.exec(trimmed)) !== null) {
+        const anchorId = parseInt(match[1], 10);
+        const rssiVal = parseInt(match[2], 10);
+        const anchorObj = state.anchors.find(a => a.id === anchorId);
+        if (anchorObj) {
+          anchorObj.rssi = rssiVal;
+          foundRssi = true;
+        }
+      }
+
+      // Extract X, Y, Z Position coordinates
+      const posRegex = /X:\s*(-?\d+(?:\.\d+)?)\s*cm\s*\|\s*Y:\s*(-?\d+(?:\.\d+)?)\s*cm\s*\|\s*Z:\s*(-?\d+(?:\.\d+)?)/i;
+      const posMatch = trimmed.match(posRegex);
+      if (posMatch) {
+        state.target.x = Math.min(Math.max(parseFloat(posMatch[1]), 0), 60);
+        state.target.y = Math.min(Math.max(parseFloat(posMatch[2]), 0), 60);
+        state.target.z = Math.min(Math.max(parseFloat(posMatch[3]), 0), 30);
+      }
+
+      if (foundRssi || posMatch) {
+        updateDashboard();
+      }
+    }
+
+    /**
+     * ============================================================================
+     * 6. WEB SERIAL API CONNECTION (9600 BAUD)
+     * ============================================================================
+     */
+    const connectBtn = document.getElementById('connectBtn');
+    const connectBtnText = document.getElementById('connectBtnText');
+    const statusDot = document.getElementById('statusDot');
+    const statusText = document.getElementById('statusText');
+
+    async function toggleSerialConnection() {
+      if (state.serialConnected) {
+        await disconnectSerial();
+        return;
+      }
+
+      if (!('serial' in navigator)) {
+        showToast('Web Serial API is not supported in this browser. Please use Google Chrome or Microsoft Edge on desktop.');
+        return;
+      }
+
+      try {
+        // Turn off demo mode if active
+        if (state.demoMode) toggleDemoMode();
+
+        const port = await navigator.serial.requestPort();
+        await port.open({ baudRate: 9600 });
+
+        state.port = port;
+        state.serialConnected = true;
+
+        statusDot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse';
+        statusText.textContent = 'ESP32 Connected (9600)';
+        connectBtnText.textContent = 'Disconnect USB';
+        connectBtn.className = 'px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 border border-rose-500/40 transition flex items-center gap-2 cursor-pointer';
+
+        appendSerialLog('// Connected to ESP32 USB Serial at 9600 baud.', true);
+        readSerialLoop();
+      } catch (err) {
+        if (err.name !== 'NotFoundError') {
+          showToast(`Serial Connection Error: ${err.message}`);
+        }
+      }
+    }
+
+    async function readSerialLoop() {
+      const textDecoder = new TextDecoderStream();
+      const readableStreamClosed = state.port.readable.pipeTo(textDecoder.writable);
+      const reader = textDecoder.readable.getReader();
+      state.reader = reader;
+
+      let lineBuffer = '';
+      try {
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          if (value) {
+            lineBuffer += value;
+            const lines = lineBuffer.split(/\r?\n/);
+            lineBuffer = lines.pop(); // Keep incomplete trailing fragment
+            for (const line of lines) {
+              parseSerialLine(line);
+            }
+          }
+        }
+      } catch (err) {
+        appendSerialLog(`// Serial stream interrupted: ${err.message}`, true);
+      } finally {
+        reader.releaseLock();
+      }
+    }
+
+    async function disconnectSerial() {
+      try {
+        if (state.reader) {
+          await state.reader.cancel();
+          state.reader = null;
+        }
+        if (state.port) {
+          await state.port.close();
+          state.port = null;
+        }
+      } catch (e) {
+        console.warn('Error closing serial port:', e);
+      }
+      state.serialConnected = false;
+      statusDot.className = 'w-2.5 h-2.5 rounded-full bg-slate-500';
+      statusText.textContent = 'Disconnected';
+      connectBtnText.textContent = 'Connect ESP32 (USB Serial)';
+      connectBtn.className = 'px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-slate-950 shadow-lg shadow-cyan-500/25 transition flex items-center gap-2 cursor-pointer';
+      appendSerialLog('// Serial port disconnected.', true);
+    }
+
+    connectBtn.addEventListener('click', toggleSerialConnection);
+
+    /**
+     * ============================================================================
+     * 7. DEMO / SIMULATION MODE (3D Helical Flight Path)
+     * ============================================================================
+     */
+    const demoBtn = document.getElementById('demoBtn');
+    const demoBtnText = document.getElementById('demoBtnText');
+    let demoInterval = null;
+    let demoAngle = 0;
+
+    function toggleDemoMode() {
+      state.demoMode = !state.demoMode;
+
+      if (state.demoMode) {
+        if (state.serialConnected) disconnectSerial();
+        demoBtnText.textContent = 'Stop Demo';
+        demoBtn.className = 'px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-amber-500/25 hover:bg-amber-500/35 text-amber-300 border border-amber-500/50 transition flex items-center gap-2 cursor-pointer';
+        statusDot.className = 'w-2.5 h-2.5 rounded-full bg-purple-400 animate-ping';
+        statusText.textContent = 'Simulation Active';
+        appendSerialLog('// Demo Simulation Mode started (5 Anchors Online).', true);
+
+        demoInterval = setInterval(() => {
+          demoAngle += 0.045;
+          const simX = 30 + 21 * Math.cos(demoAngle);
+          const simY = 30 + 21 * Math.sin(demoAngle);
+          const simZ = 15 + 12 * Math.sin(demoAngle * 1.5);
+
+          // Synthesize realistic RSSI values based on inverse path loss from simulated target
+          const simRssis = ANCHOR_CONFIG.map(a => {
+            const dx = simX - a.pos.x;
+            const dy = simY - a.pos.y;
+            const dz = simZ - a.pos.z;
+            const distM = Math.max(Math.sqrt(dx*dx + dy*dy + dz*dz) / 100.0, 0.08);
+            const rssi = Math.round(PATH_LOSS.A - 10 * PATH_LOSS.n * Math.log10(distM) + (Math.random() * 2 - 1));
+            return Math.min(Math.max(rssi, -88), -38);
+          });
+
+          const syntheticLine = `RSSI [A1:${simRssis[0]} | A2:${simRssis[1]} | A3:${simRssis[2]} | A4:${simRssis[3]} | A5:${simRssis[4]}]  -->  Position -> X: ${simX.toFixed(1)} cm | Y: ${simY.toFixed(1)} cm | Z: ${simZ.toFixed(1)} cm`;
+          parseSerialLine(syntheticLine);
+        }, 80);
+      } else {
+        clearInterval(demoInterval);
+        demoBtnText.textContent = 'Demo Mode';
+        demoBtn.className = 'px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-purple-600/20 hover:bg-purple-600/35 text-purple-300 border border-purple-500/40 transition flex items-center gap-2 cursor-pointer';
+        statusDot.className = 'w-2.5 h-2.5 rounded-full bg-slate-500';
+        statusText.textContent = 'Disconnected';
+        appendSerialLog('// Demo Simulation Mode stopped.', true);
+      }
+    }
+
+    demoBtn.addEventListener('click', toggleDemoMode);
+
+    // Console UI Controls
+    document.getElementById('clearLogBtn').addEventListener('click', () => {
+      serialLogBody.innerHTML = '';
+      logLineCount = 0;
+    });
+
+    const toggleConsoleBtn = document.getElementById('toggleConsoleBtn');
+    toggleConsoleBtn.addEventListener('click', () => {
+      const isHidden = serialLogBody.classList.toggle('hidden');
+      toggleConsoleBtn.textContent = isHidden ? 'Expand' : 'Collapse';
+      setTimeout(onWindowResize, 50);
+    });
+
+    /**
+     * ============================================================================
+     * 8. ANIMATION LOOP & WINDOW ONLOAD
+     * ============================================================================
+     */
+    let clock = new THREE.Clock();
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const elapsed = clock.getElapsedTime();
+
+      // Pulse the target glow sphere
+      if (targetGlowMesh) {
+        const scale = 1 + 0.25 * Math.sin(elapsed * 4.5);
+        targetGlowMesh.scale.set(scale, scale, scale);
+      }
+
+      // Gently rotate A4 tower octahedron
+      if (anchorMeshes[4]) {
+        anchorMeshes[4].rotation.y = elapsed * 1.2;
+      }
+
+      if (controls) controls.update();
+      if (renderer && scene && camera) {
+        renderer.render(scene, camera);
+        updateFloatingLabels();
+      }
+    }
+
+    window.onload = function () {
+      initThreeJS();
+      updateDashboard();
+      animate();
+    };
+  </script>
+</body>
+</html>
