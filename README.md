@@ -9,7 +9,7 @@ Local wireless positioning prototype using ESP8266 anchors, an ESP32 receiver, a
 ![Tower Wrap](./assets/tower-wrap.png)
 
 ## Physical Build
-![Physical Model](./assets/hardware-model.jpg)
+![Physical Model](5Anchor/Model_View.png)
 
 ## Quick Start
 1. Flash `firmware/esp8266_anchor_tx/esp8266_anchor_tx.ino` to each anchor with its unique ID.
